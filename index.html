@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Creador de Base de Datos - DBZ Leyenda</title>
+    <style>
+        body {
+            background-color: #0b0c10;
+            color: #ffffff;
+            font-family: system-ui, -apple-system, sans-serif;
+            padding: 20px;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        h1 { color: #ffcc00; text-align: center; margin-bottom: 5px; }
+        .sub { text-align: center; color: #7e8594; margin-bottom: 30px; font-size: 14px; }
+        .contenedor { display: flex; gap: 30px; }
+        .formulario {
+            background: #141722;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.1);
+            flex: 1;
+            height: fit-content;
+        }
+        .campo { margin-bottom: 15px; display: flex; flex-direction: column; }
+        .campo label { font-size: 13px; color: #7e8594; margin-bottom: 5px; font-weight: bold; }
+        .campo input, .campo select, .campo textarea {
+            background: #000;
+            border: 1px solid rgba(255,255,255,0.2);
+            padding: 8px;
+            border-radius: 5px;
+            color: #fff;
+            font-size: 14px;
+        }
+        .campo textarea { resize: vertical; min-height: 60px; text-transform: uppercase; }
+        .fila-stats { display: flex; gap: 10px; }
+        .fila-stats .campo { flex: 1; }
+        
+        .btn-add { background: #ffcc00; color: #000; font-weight: bold; border: none; padding: 12px; font-size: 16px; border-radius: 5px; cursor: pointer; width: 100%; margin-top: 10px; }
+        .btn-add:hover { background: #ffe066; }
+        
+        .btn-exportar { background: #00ff66; color: #000; font-weight: bold; border: none; padding: 10px; font-size: 14px; border-radius: 5px; cursor: pointer; width: 100%; margin-top: 15px; }
+        .btn-exportar:hover { background: #66ff99; }
+
+        .btn-borrar { background: #ff3333; color: #fff; font-weight: bold; border: none; padding: 6px; font-size: 11px; border-radius: 4px; cursor: pointer; width: 100%; margin-top: 25px; opacity: 0.6; }
+        .btn-borrar:hover { opacity: 1; }
+
+        .resultado { flex: 1.2; display: flex; flex-direction: column; }
+        .resultado h3 { color: #ffcc00; margin-top: 0; display: flex; justify-content: space-between; align-items: center; }
+        textarea#json-output {
+            background: #000;
+            border: 1px solid #7e8594;
+            color: #00ff66;
+            font-family: monospace;
+            padding: 15px;
+            flex: 1;
+            border-radius: 10px;
+            font-size: 12px;
+            min-height: 450px;
+        }
+        .contador { font-size: 14px; color: #fff; background: #25293a; padding: 4px 10px; border-radius: 20px; }
+    </style>
+</head>
+<body>
+
+    <h1>Generador de Cartas (DBZ Leyenda)</h1>
+    <div class="sub">Tus cambios se guardan solos. Podés cerrar la ventana y continuar en cualquier momento.</div>
+
+    <div class="contenedor">
+        <div class="formulario">
+            <div class="campo">
+                <label for="numero">NÚMERO DE CARTA</label>
+                <input type="number" id="numero" placeholder="Ej: 17" required>
+            </div>
+
+            <div class="campo">
+                <label for="nombre">NOMBRE DE LA CARTA</label>
+                <input type="text" id="nombre" placeholder="Ej: Choque de Titanes" required>
+            </div>
+
+            <div class="campo">
+                <label for="tipo">TIPO DE CARTA</label>
+                <select id="tipo">
+                    <option value="Ataque">Ataque</option>
+                    <option value="Esfera">Esfera</option>
+                    <option value="Modificadora">Modificadora</option>
+                    <option value="Instantanea">Instantánea</option>
+                </select>
+            </div>
+
+            <div class="fila-stats">
+                <div class="campo">
+                    <label for="defensa">DEFENSA (Izquierda)</label>
+                    <input type="number" id="defensa" value="0">
+                </div>
+                <div class="campo">
+                    <label for="ataque">ATAQUE (Derecha)</label>
+                    <input type="number" id="ataque" value="0">
+                </div>
+            </div>
+
+            <div class="campo">
+                <label for="esfera">ESFERA REQUERIDA (0 si se juega sola)</label>
+                <input type="number" id="esfera" value="0" min="0" max="7">
+            </div>
+
+            <div class="campo">
+                <label for="texto">TEXTO / EFECTO DE LA CARTA (En Mayúsculas)</label>
+                <textarea id="texto" placeholder="TEXTO COMPLETO DE LA CARTA..."></textarea>
+            </div>
+
+            <button class="btn-add" onclick="agregarCarta()">Añadir Carta</button>
+            <button class="btn-exportar" onclick="descargarJSON()">💾 Descargar Archivo .JSON</button>
+            
+            <button class="btn-borrar" onclick="limpiarTodaLaBase()">⚠️ Borrar toda la memoria</button>
+        </div>
+
+        <div class="resultado">
+            <h3>Vista del JSON <span class="contador" id="contador-cartas">0 cartas</span></h3>
+            <textarea id="json-output" readonly placeholder="Acá aparecerán tus datos cargados..."></textarea>
+        </div>
+    </div>
+
+    <script>
+        // Al arrancar, intenta levantar los datos guardados previamente en el navegador
+        let listaCartas = [];
+        const datosLocales = localStorage.getItem('dbz_leyenda_db');
+        
+        if (datosLocales) {
+            try {
+                const parseado = JSON.parse(datosLocales);
+                listaCartas = parseado.cartas || [];
+                actualizarPantallaYMemoria();
+            } catch(e) {
+                console.error("Error al leer el almacenamiento local", e);
+            }
+        }
+
+        function agregarCarta() {
+            const numero = parseInt(document.getElementById('numero').value);
+            const nombre = document.getElementById('nombre').value.trim();
+            const tipo = document.getElementById('tipo').value;
+            const defensa = parseInt(document.getElementById('defensa').value) || 0;
+            const ataque = parseInt(document.getElementById('ataque').value) || 0;
+            const esferaNecesaria = parseInt(document.getElementById('esfera').value) || 0;
+            const texto = document.getElementById('texto').value.trim().toUpperCase();
+
+            if (!numero || !nombre) {
+                alert("Por favor, poné al menos el número y el nombre.");
+                return;
+            }
+
+            // Comprobar si ya existe una carta con ese número para evitar duplicados en la base
+            const existeIndice = listaCartas.findIndex(c => c.numero === numero);
+            
+            const nuevaCarta = {
+                numero: numero,
+                nombre: nombre,
+                tipo: tipo,
+                ataque: ataque,
+                defensa: defensa,
+                esferaNecesaria: esferaNecesaria,
+                texto: texto,
+                efectoId: "POR_DEFECTO"
+            };
+
+            if (existeIndice !== -1) {
+                if(confirm(`Ya cargaste la carta N° ${numero} (${listaCartas[existeIndice].nombre}). ¿Querés sobrescribirla con los nuevos datos?`)) {
+                    listaCartas[existeIndice] = nuevaCarta;
+                } else {
+                    return;
+                }
+            } else {
+                listaCartas.push(nuevaCarta);
+            }
+
+            // Ordenar por número correlativo
+            listaCartas.sort((a, b) => a.numero - b.numero);
+
+            actualizarPantallaYMemoria();
+
+            // Limpiar formulario y enfocar el número
+            document.getElementById('numero').value = '';
+            document.getElementById('nombre').value = '';
+            document.getElementById('defensa').value = '0';
+            document.getElementById('ataque').value = '0';
+            document.getElementById('esfera').value = '0';
+            document.getElementById('texto').value = '';
+            document.getElementById('numero').focus();
+        }
+
+        function actualizarPantallaYMemoria() {
+            const estructuraFinal = { cartas: listaCartas };
+            const jsonString = JSON.stringify(estructuraFinal, null, 2);
+            
+            // 1. Mostrar en pantalla
+            document.getElementById('json-output').value = jsonString;
+            document.getElementById('contador-cartas').innerText = `${listaCartas.length} cartas`;
+            
+            // 2. Guardar en el disco del navegador (Seguridad ante cierres o reinicios)
+            localStorage.setItem('dbz_leyenda_db', jsonString);
+        }
+
+        // Función que engaña al navegador para descargar el JSON como un archivo real (.json)
+        function descargarJSON() {
+            if (listaCartas.length === 0) {
+                alert("No tenés cartas cargadas para exportar todavía.");
+                return;
+            }
+            const estructuraFinal = { cartas: listaCartas };
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(estructuraFinal, null, 2));
+            const downloadAnchor = document.createElement('a');
+            downloadAnchor.setAttribute("href", dataStr);
+            downloadAnchor.setAttribute("download", "cartas_db.json");
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+        }
+
+        function limpiarTodaLaBase() {
+            if (confirm("¿Estás seguro de que querés borrar toda la lista de cartas guardadas en este navegador? Esta acción no se puede deshacer.")) {
+                listaCartas = [];
+                localStorage.removeItem('dbz_leyenda_db');
+                document.getElementById('json-output').value = '';
+                document.getElementById('contador-cartas').innerText = '0 cartas';
+                alert("Memoria limpiada.");
+            }
+        }
+    </script>
+</body>
+</html>
